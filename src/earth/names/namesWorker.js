@@ -1,9 +1,10 @@
 /**
  * Road and place names from one OpenFreeMap (OpenMapTiles schema) vector tile, off the main thread: only the
- * `transportation_name` and `place` layers are decoded. Every point leaves as exact WGS84 latitude / longitude
- * (inverse Web Mercator of the tile coordinates, in doubles); the page puts them into its own frame. Label anchors are
- * spaced along each named road with the road's direction there, taken over +-30 m of the line so a kink does not
- * turn it. Directions are east / south components: Mercator is conformal, so they hold on the ground.
+ * `transportation_name` and `place` layers are decoded, and the `water` layer as a 64 x 64 mask over the tile (sea,
+ * lakes, riverbanks: the area test in main.js must not take water for flat land). Every point leaves as exact WGS84
+ * latitude / longitude (inverse Web Mercator of the tile coordinates, in doubles); the page puts them into its own
+ * frame. Label anchors are spaced along each named road with the road's direction there, taken over +-30 m of the line
+ * so a kink does not turn it. Directions are east / south components: Mercator is conformal, so they hold on the ground.
  */
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
@@ -14,6 +15,33 @@ const ANCHOR_SPACING = [240, 240, 280, 330, 380, 480, 540];   // metres between 
 const PLACE_CLS = { city: 7, town: 6, village: 5, suburb: 4, quarter: 3, neighbourhood: 3, hamlet: 2, locality: 1, isolated_dwelling: 1 };
 const LATIN = /^[\u0000-\u024F\u1E00-\u1EFF\u2018-\u201F\s]+$/;
 const DIR_HALF = 30;
+const WATER_N = 64;
+
+/** 1 per cell (row-major, north row first) whose centre is inside a water polygon: even-odd scanlines per feature. */
+function waterMask(W) {
+  const mask = new Uint8Array(WATER_N * WATER_N);
+  if (!W) return mask;
+  const ext = W.extent || 4096, xs = [];
+  for (let i = 0; i < W.length; i++) {
+    const f = W.feature(i);
+    if (f.type !== 3 || f.properties.class === 'swimming_pool') continue;
+    const rings = f.loadGeometry();
+    for (let r = 0; r < WATER_N; r++) {
+      const v = ((r + 0.5) / WATER_N) * ext;
+      xs.length = 0;
+      for (const ring of rings) for (let k = 0, n = ring.length; k < n; k++) {
+        const a = ring[k], b = ring[(k + 1) % n];
+        if ((a.y > v) !== (b.y > v)) xs.push(a.x + ((v - a.y) / (b.y - a.y)) * (b.x - a.x));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const c0 = Math.max(0, Math.ceil((xs[k] / ext) * WATER_N - 0.5)), c1 = Math.min(WATER_N - 1, Math.floor((xs[k + 1] / ext) * WATER_N - 0.5));
+        for (let c = c0; c <= c1; c++) mask[r * WATER_N + c] = 1;
+      }
+    }
+  }
+  return mask;
+}
 
 /** English first (name:en, name_en), then the local name when it is in Latin script, then a transliteration. */
 function nameOf(p) {
@@ -36,7 +64,8 @@ self.onmessage = async (e) => {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const vt = new VectorTile(new Pbf(await res.arrayBuffer()));
     const out = decode(vt.layers, m.z, m.x, m.y, m.type === 'names');
-    self.postMessage({ id: m.id, ok: true, ...out }, [out.pts.buffer, out.anchors.buffer]);
+    if (m.type === 'names') out.water = waterMask(vt.layers.water);
+    self.postMessage({ id: m.id, ok: true, ...out }, [out.pts.buffer, out.anchors.buffer, ...(out.water ? [out.water.buffer] : [])]);
   } catch (err) {
     self.postMessage({ id: m.id, ok: false, error: String((err && err.message) || err) });
   }

@@ -455,21 +455,32 @@ class App {
    * Does Google have 3D around a point? Its 3D (photogrammetry) has walls and tree edges: the surface jumps metres
    * within a few metres. Satellite photos on the terrain are smooth, hills and slopes included (the earlier spread
    * test took Bangalore's and Hampi's hills and trees for buildings). Over +-900 m, every 150 m (169 spots): the
-   * share of spots whose surface steps more than 6 m within 6 m east or south; `flat` under 2 %. Null before tiles.
+   * share of spots whose surface steps more than 6 m within 6 m east or south; `flat` under 2 %. Water is smooth in
+   * every photo, 3D or not: a spot over water (OpenStreetMap's, from the name tiles) counts only when it steps (a
+   * bridge, a ship), and `flat` needs 60 counted spots, so a bay, a coast or open sea is never called flat. Spots whose
+   * water tile has not come are left out (`unknown`). Null before tiles.
    */
   _area3D(x, z) {
-    const P = this.photo;
-    let spots = 0, steps = 0;
+    const P = this.photo, W = this.nameTiles, ll = this._areaLL || (this._areaLL = {});
+    let seen = 0, spots = 0, steps = 0, water = 0, unknown = 0;
     for (let i = -900; i <= 900; i += 150) for (let j = -900; j <= 900; j += 150) {
       const h = P.surfaceBelow(x + i, z + j);
       if (h === null) continue;
-      spots++;
+      seen++;
       const he = P.surfaceBelow(x + i + 6, z + j), hs = P.surfaceBelow(x + i, z + j + 6);
-      if ((he !== null && Math.abs(he - h) > 6) || (hs !== null && Math.abs(hs - h) > 6)) steps++;
+      const step = (he !== null && Math.abs(he - h) > 6) || (hs !== null && Math.abs(hs - h) > 6);
+      if (!step) {
+        P.toLatLon(x + i, h, z + j, ll);
+        const wet = W.waterAt(ll.lat, ll.lon);
+        if (wet === null) { unknown++; continue; }
+        if (wet) { water++; continue; }
+      }
+      spots++;
+      if (step) steps++;
     }
-    if (spots < 60) return null;
-    const share = steps / spots;
-    return { share: +share.toFixed(3), spots, flat: share < 0.02 };
+    if (seen < 60) return null;
+    const share = spots ? steps / spots : 0;
+    return { share: +share.toFixed(3), spots, water, unknown, flat: spots >= 60 && share < 0.02 };
   }
 
   /** A calm banner over the view for `secs` (arrival notes); `tip` = a second, smaller line (HTML: key / pad chips). */
@@ -542,7 +553,12 @@ class App {
     if (country3d === false) {
       const tip = `Tip: press ${this.input.lastDevice === 'pad' ? padChip('△') : K('V')} for the top-down view`;
       this._banner(this.sat2d.active ? flatBanner2D(this.place.cc) : flatBanner(this.place.cc), 8, tip);
-    } else if (L && L.area3d && L.area3d.flat) this._banner(FLAT_AREA_BANNER, 8);
+    } else if (L && L.area3d !== undefined) {
+      // (water tiles that came in after the view was checked)
+      if (L.area3d === null || L.area3d.unknown) L.area3d = this._area3D(0, 0) ?? L.area3d;
+      if (this.loadInfo) this.loadInfo.area3d = L.area3d;
+      if (L.area3d && L.area3d.flat) this._banner(FLAT_AREA_BANNER, 8);
+    }
   }
 
   _backToStart() {

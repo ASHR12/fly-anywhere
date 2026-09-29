@@ -6,7 +6,7 @@ import { Names } from './Names.js';
  * (the server passes only the TileJSON and the tiles on): z14 tiles within ~2.3 km for the roads (and their
  * neighbourhoods), 3 x 3 rings of z13 and z10 tiles for the suburbs, towns and cities. The worker returns lat / lon;
  * every point is put into the photo world's frame with PhotoWorld.toLocal (exact on the WGS84 ellipsoid), and the
- * whole set is dropped when the frame moves to another place.
+ * whole set is dropped when the frame moves to another place. Each z14 tile also brings a water mask (`waterAt`).
  */
 const Z = 14, NEAR = 2300, DROP = 3400, MAX_JOBS = 3;
 const EARTH_C = 40075016.685578488, D2R = Math.PI / 180;
@@ -25,6 +25,7 @@ export class NameTiles {
     this.names = new Names();
     this.worker = null;
     this.tiles = new Map();
+    this.water = new Map();
     this.jobs = new Map();
     this.nextId = 1; this.inFlight = 0; this.timer = 0;
     this.template = null; this.tj = null;
@@ -45,7 +46,7 @@ export class NameTiles {
   }
 
   clear() {
-    this.tiles.clear(); this.jobs.clear(); this.names.clear();
+    this.tiles.clear(); this.water.clear(); this.jobs.clear(); this.names.clear();
     this.inFlight = 0; this.timer = 0;
   }
 
@@ -76,7 +77,7 @@ export class NameTiles {
     const dist = (x, y) => Math.hypot(Math.max(x - tx, 0, tx - x - 1), Math.max(y - ty, 0, ty - y - 1)) * w;
     for (const [key, t] of this.tiles) {
       if (t.z !== Z || t.state === 'loading' || dist(t.x, t.y) < DROP) continue;
-      this.tiles.delete(key); this.names.dropTile(key);
+      this.tiles.delete(key); this.water.delete(key); this.names.dropTile(key);
     }
     const want = [];
     const fx = Math.floor(tx), fy = Math.floor(ty);
@@ -124,6 +125,19 @@ export class NameTiles {
       anchors[i] = _v.x; anchors[i + 1] = _v.z; anchors[i + 2] = a[i + 2]; anchors[i + 3] = a[i + 3]; anchors[i + 4] = a[i + 4];
     }
     this.names.setTile(job.key, { roads: m.roads, pts, anchors, places: this._places(m.places) });
+    if (m.water) this.water.set(job.key, m.water);
+  }
+
+  /** 1 over water (sea, lake, riverbank), 0 over land, null until its z14 tile is in (asked for then). */
+  waterAt(lat, lon) {
+    const { tx, ty } = tileXY(Z, lat, lon), x = Math.floor(tx), y = Math.floor(ty), key = `${Z}/${x}/${y}`;
+    const m = this.water.get(key);
+    if (!m) {
+      if (this.template && this.worker && !this.tiles.has(key)) this._job('names', Z, x, y);
+      return null;
+    }
+    const n = Math.round(Math.sqrt(m.length));
+    return m[Math.min(n - 1, Math.floor((ty - y) * n)) * n + Math.min(n - 1, Math.floor((tx - x) * n))];
   }
 
   info() { return { template: !!this.template, tiles: this.tiles.size, inFlight: this.inFlight, ...this.names.info() }; }
