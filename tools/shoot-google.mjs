@@ -15,10 +15,10 @@
 //   --flight   in flight at 50-100 kt, 100-300 m over the city: hands off from the spawn, then a jump into an area not
 //              loaded yet (how long until the buildings ahead are sharp), shots along the way
 //   --names    road-name views of the place (lookAt from two sides, held) with the overlay's state
-//   --mode balanced|sharpest   the pause menu's Quality, set when the page opens (a fresh profile starts Balanced)
+//   --mode balanced|sharpest   the start screen's Quality, chosen when the page opens (a fresh profile: Balanced)
 //   --modes    per place (Paris, New York): the fixed quality view once fully loaded (shot + numbers), then 10 s hands
 //              off at 150 kt (fps, the render scale at the end); --cands 16,12 then finer detail targets there, with
-//              Sharpest's cache and jobs; --versus balanced|sharpest then the other Quality in the same page: its 10 s
+//              Sharpest's cache and jobs; --versus balanced|sharpest then the other Quality put on the same flight: its 10 s
 //              flight (the render scale as it adapts), then the same view (shot + numbers). The view shots are
 //              device-pixel crops of the middle (what a 2x screen shows)
 // https:// servers with a self-signed certificate (server/serve.mjs) are fine. Every line printed is scrubbed of
@@ -261,17 +261,17 @@ async function main() {
     await flight(mode);
     if (VERSUS && VERSUS !== mode) {
       // the other Quality in the same page: its flight first (Balanced adapts the render scale there), then the view
-      await ev(`window.__fly.qualityMode(${JSON.stringify(VERSUS)})`);
+      await ev(`window.__fly.qualityMode(${JSON.stringify(VERSUS)}, true)`);
       await flight(VERSUS);
       await ev(`window.__fly.lookAt(${JSON.stringify(pose)})`);
       await numbers(VERSUS, await full());
-      await ev(`window.__fly.qualityMode(${JSON.stringify(mode)})`);
+      await ev(`window.__fly.qualityMode(${JSON.stringify(mode)}, true)`);
     }
     for (const et of CANDS) {
-      await ev(`window.__fly.qualityMode('sharpest'); window.__fly.quality({ errorTarget: ${et} }); window.__fly.lookAt(${JSON.stringify(pose)})`);
+      await ev(`window.__fly.qualityMode('sharpest', true); window.__fly.quality({ errorTarget: ${et} }); window.__fly.lookAt(${JSON.stringify(pose)})`);
       await numbers(`sharpest-et${et}`, await full());
     }
-    if (CANDS.length) await ev(`window.__fly.qualityMode('${mode}')`);
+    if (CANDS.length) await ev(`window.__fly.qualityMode('${mode}', true)`);
   };
   const qualityRun = async (tag, P) => {
     const pose = QUALITY_POSES[P];

@@ -203,7 +203,7 @@ class App {
     $('sound-toggle').addEventListener('click', () => this._setSound(!this.soundOn));
     $('roadnames-toggle').addEventListener('click', () => this._setRoadNames(!this.roadNamesOn));
     this._setRoadNames(this.roadNamesOn);
-    $('quality-toggle').addEventListener('click', () => this._setQuality(this.qualityMode === 'sharpest' ? 'balanced' : 'sharpest'));
+    for (const b of $('quality-seg').querySelectorAll('button[data-value]')) b.addEventListener('click', () => this._setQuality(b.dataset.value));
     this._setQuality(this.qualityMode);
     $('volume').addEventListener('input', (e) => { this._setVolume(parseFloat(e.target.value)); this.audio.tick(); });
     this._setSound(this.soundOn); this._setVolume(this.volume);
@@ -365,7 +365,6 @@ class App {
     if (!this.photo) {
       this.photo = new PhotoWorld({ renderer: this.renderer, camera: this.camera, scene: this.scene, onRootFail: (f) => this._tilesFailed(f) });
       this.photo.setBrightness(this.userExposure || 1);
-      this.photo.setProfile(this.qualityMode);
       this.nameTiles = new NameTiles(this.photo);
       this.roadNames.photo = this.photo;
       this.sat2d = new Satellite2D(this.photo, this.renderer);
@@ -387,6 +386,10 @@ class App {
     this.nav.open($('loading'), { primary: $('load-cancel') });
     $('load-name').textContent = p.name;
     $('load-coords').textContent = `${fmtLat(p.lat)}   ${fmtLon(p.lon)}${p.detail ? '   ·   ' + p.detail : ''}`;
+    // the start screen's Quality, for this whole flight
+    this.flightQuality = this.qualityMode;
+    this.photo.setProfile(this.flightQuality);
+    $('load-quality').textContent = `Quality · ${this.flightQuality === 'sharpest' ? 'Sharpest' : 'Balanced'}`;
     $('load-bar').style.width = '0%';
     $('load-text').textContent = 'Opening the 3D map…';
     this.photo.setOrigin(p.lat, p.lon);
@@ -637,17 +640,14 @@ class App {
     this.roadNames.setEnabled(this.roadNamesOn);
   }
   /**
-   * Quality (Esc / Options menu), remembered: Balanced steps the resolution down to hold 60 fps (_adaptDpr); Sharpest
-   * keeps the full resolution and asks for finer tiles, more of them kept (PhotoWorld's profiles): fps and memory.
+   * Quality (the start screen's choice), remembered; a flight loads with it (_choose) and keeps it: Balanced steps
+   * the resolution down to hold 60 fps (_adaptDpr); Sharpest keeps the full resolution and asks for finer tiles, more
+   * of them kept (PhotoWorld's profiles): fps and memory.
    */
   _setQuality(mode) {
     this.qualityMode = mode === 'sharpest' ? 'sharpest' : 'balanced';
     try { localStorage.setItem('fly-anywhere.quality', this.qualityMode); } catch { /* private mode */ }
-    const sharp = this.qualityMode === 'sharpest';
-    $('quality-toggle').setAttribute('aria-checked', String(sharp));
-    $('quality-state').textContent = sharp ? 'Sharpest' : 'Balanced';
-    if (this.photo) this.photo.setProfile(this.qualityMode);
-    if (sharp) this._setDpr(Math.min(window.devicePixelRatio || 1, this.maxDpr));
+    for (const b of $('quality-seg').querySelectorAll('button[data-value]')) b.setAttribute('aria-pressed', String(b.dataset.value === this.qualityMode));
   }
   _setSound(on) {
     this.soundOn = !!on;
@@ -831,7 +831,7 @@ class App {
    */
   _adaptDpr(dt) {
     this._flightT = (this._flightT || 0) + dt;
-    if (this.trailer || this.qualityMode === 'sharpest' || this.hold || this.paused || this._flightT < 4) { this._slowT = 0; this._fastT = 0; return; }
+    if (this.trailer || this.flightQuality === 'sharpest' || this.hold || this.paused || this._flightT < 4) { this._slowT = 0; this._fastT = 0; return; }
     const dpr = this.renderer.getPixelRatio();
     this._slowT = this.fps > 0 && this.fps < 52 ? this._slowT + dt : 0;
     this._fastT = this.fps >= 58 ? (this._fastT || 0) + dt : 0;
@@ -1246,11 +1246,18 @@ window.__fly = {
     const cur = app.photo ? app.photo.setQuality(rest) : {};
     return { ...cur, dpr: app.renderer.getPixelRatio() };
   },
-  /** The pause menu's Quality ('balanced' | 'sharpest'), set as the menu does; returns it with what is in use. */
-  qualityMode(mode) {
+  /**
+   * The start screen's Quality ('balanced' | 'sharpest'), chosen as there (the next flight loads with it); `now`, for
+   * tests only, puts it on the flight in progress too. Returns the choice, the flight's and what is in use.
+   */
+  qualityMode(mode, now = false) {
     if (mode) app._setQuality(mode);
+    if (mode && now && app.photo) {
+      app.flightQuality = app.qualityMode; app.photo.setProfile(app.flightQuality);
+      if (app.flightQuality === 'sharpest') app._setDpr(Math.min(window.devicePixelRatio || 1, app.maxDpr));
+    }
     const t = app.photo && app.photo.tiles;
-    return { mode: app.qualityMode, dpr: app.renderer.getPixelRatio(), errorTarget: t ? t.errorTarget : null, cacheGB: t ? +(t.lruCache.maxBytesSize / 2 ** 30).toFixed(1) : null, downloads: t ? t.downloadQueue.maxJobsPerOrigin : null, parses: t ? t.parseQueue.maxJobs : null, hud: document.getElementById('hud-fps').textContent };
+    return { mode: app.qualityMode, flight: app.flightQuality || null, dpr: app.renderer.getPixelRatio(), errorTarget: t ? t.errorTarget : null, cacheGB: t ? +(t.lruCache.maxBytesSize / 2 ** 30).toFixed(1) : null, downloads: t ? t.downloadQueue.maxJobsPerOrigin : null, parses: t ? t.parseQueue.maxJobs : null, hud: document.getElementById('hud-fps').textContent };
   },
   /** Test switch: lean loading (only the finest tiles the view needs) on / off. */
   lean(on) { app.photo.setLean(on); return !app.photo.tiles.loadAncestors; },

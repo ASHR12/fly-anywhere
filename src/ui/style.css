@@ -58,6 +58,7 @@ h1 { font-weight: 200; font-size: clamp(56px, 7.4vw, 104px); line-height: 0.96; 
 .load-box { width: min(520px, 86vw); }
 .load-box h2 { font-weight: 200; font-size: 44px; margin: 0 0 6px; letter-spacing: -0.01em; }
 .load-box p { margin: 0; font-size: 12px; }
+.load-box p#load-quality { margin-top: 6px; }
 .bar { height: 2px; background: var(--line); margin: 30px 0 14px; overflow: hidden; border-radius: 2px; }
 #load-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.25s ease-out; }
 
@@ -119,6 +120,13 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin: 0 1px; b
 .padchip.busy { opacity: 0.6; pointer-events: none; }
 .field { position: relative; border-radius: 14px; }
 .row-label { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--faint); margin: 24px 0 9px; }
+/* segmented choice (the start screen's Quality): MenuNav cycles it with ← → and ✕ / Enter */
+.seg { display: inline-flex; align-self: flex-start; width: max-content; gap: 0; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: rgba(255, 255, 255, 0.02); }
+.seg button { font: 400 13px var(--sans); color: var(--dim); background: transparent; border: 0; padding: 7px 14px; border-radius: 999px; cursor: pointer; transition: all 0.15s; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { color: #06110d; background: var(--accent); }
+.seg.nav-focus { outline-offset: 3px; border-radius: 999px; }
+.seg-hint { font-size: 10.5px; color: var(--faint); margin: 8px 0 0; letter-spacing: 0.02em; }
 #chips { margin-top: 0; }
 #recent { display: flex; flex-wrap: wrap; gap: 8px; max-width: 600px; }
 .chip.recent { border-style: dashed; }

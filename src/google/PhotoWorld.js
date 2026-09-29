@@ -18,7 +18,7 @@ const FULL_LOAD = new URLSearchParams(location.search).has('full-load');
 // Finer costs more than it shows: at 8 CSS px Rio needed 2.4x the tiles, ~2 GB and 54 fps for no visible gain near
 // the jet (Google's finest tiles, ~2 m, are on screen already at 14)
 export const ERROR_TARGET = 20, ERROR_TARGET_LOADING = 28;
-// the pause menu's Quality: 'balanced' is the above; 'sharpest' asks for finer tiles, keeps more of them and loads more
+// the start screen's Quality: 'balanced' is the above; 'sharpest' asks for finer tiles, keeps more of them and loads more
 // at once (Google bills 3D tiles per root session, not per tile: the cost is fps, memory and loading time). 16 px:
 // held over Paris at 2x it stays at 60 fps with 1.4x the tiles, where 12 fell to 38 fps and 10 to 24 for little more
 // on screen; low over Midtown every finer target fills the 3 GB cache (so 16 is as sharp there as 10)
