@@ -15,6 +15,12 @@
 //   --flight   in flight at 50-100 kt, 100-300 m over the city: hands off from the spawn, then a jump into an area not
 //              loaded yet (how long until the buildings ahead are sharp), shots along the way
 //   --names    road-name views of the place (lookAt from two sides, held) with the overlay's state
+//   --mode balanced|sharpest   the pause menu's Quality, set when the page opens (a fresh profile starts Balanced)
+//   --modes    per place (Paris, New York): the fixed quality view once fully loaded (shot + numbers), then 10 s hands
+//              off at 150 kt (fps, the render scale at the end); --cands 16,12 then finer detail targets there, with
+//              Sharpest's cache and jobs; --versus balanced|sharpest then the other Quality in the same page: its 10 s
+//              flight (the render scale as it adapts), then the same view (shot + numbers). The view shots are
+//              device-pixel crops of the middle (what a 2x screen shows)
 // https:// servers with a self-signed certificate (server/serve.mjs) are fine. Every line printed is scrubbed of
 // anything shaped like a Google key.
 import { spawn } from 'node:child_process';
@@ -48,6 +54,8 @@ const PAD_STUB = `(() => {
 const CHROME = [process.env.FA_CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'].filter(Boolean);
 
 const FLIGHT = args.includes('--flight'), NAMES = args.includes('--names');
+const MODE = opt('--mode', null), MODES = args.includes('--modes'), VERSUS = opt('--versus', null);
+const CANDS = String(opt('--cands', '')).split(',').map(Number).filter((n) => n > 0);
 const scrub = (s) => String(s).replace(/AIza[0-9A-Za-z_-]{20,}/g, '<key>').replace(/([?&]key=)[^&\s"'<>]+/gi, '$1<key>');
 for (const k of ['log', 'error', 'warn']) { const f = console[k].bind(console); console[k] = (...a) => f(...a.map(scrub)); }
 const reachable = (url) => new Promise((res, rej) => {
@@ -211,6 +219,60 @@ async function main() {
     ['D-et12', { dpr: 2, errorTarget: 12, anisotropy: 16, mipmaps: true }],
     ['E-max', { dpr: 2, errorTarget: 4, anisotropy: 16, mipmaps: true }],
   ];
+  const modeRun = async (tag, P) => {
+    const pose = QUALITY_POSES[P];
+    if (!pose) return;
+    const full = async (limit = 45000) => {
+      const t0 = Date.now();
+      let calm = 0;
+      while (Date.now() - t0 < limit) {
+        await sleep(500);
+        const s = await stats(), d = await ev('JSON.stringify(window.__fly.detail())').then(JSON.parse);
+        calm = s.progress.pending === 0 && d.coarse === 0 ? calm + 1 : 0;
+        if (calm >= 2) return +((Date.now() - t0) / 1000 - 0.5).toFixed(1);
+      }
+      return null;
+    };
+    const numbers = async (label, fullS) => {
+      await sleep(800);
+      await shoot(`${tag}-${label}`);
+      if (SHOTS) {
+        // the middle of the view at device pixels (the shot above is scaled to CSS pixels)
+        const c = await send('Page.captureScreenshot', { format: 'png', clip: { x: WIDTH / 4, y: HEIGHT / 4, width: WIDTH / 2, height: HEIGHT / 2, scale: 1 } });
+        writeFileSync(join(OUT, `${TAG}${tag}-${label}-device.png`), Buffer.from(c.data, 'base64'));
+      }
+      const fps = [];
+      for (let i = 0; i < 3; i++) { await sleep(1000); fps.push((await stats()).fps); }
+      const s = await stats(), d = await ev('JSON.stringify(window.__fly.detail())').then(JSON.parse), q = await ev('JSON.stringify(window.__fly.qualityMode())').then(JSON.parse);
+      console.log(`${stamp()} MODE ${P} ${label}: ${JSON.stringify(q)} · full detail after ${fullS ?? '> 45'} s · fps held ${median(fps)} · cache ${s.tiles.cacheMB} MB · visible ${s.tiles.visible} · calls ${s.calls} · ${(s.triangles / 1e6).toFixed(2)} Mtri · finest near ${d.finestNear} m`);
+    };
+    const t150 = await ev('window.__fly.throttleFor(150)');
+    const flight = async (mode) => {
+      await ev(`window.__fly.lookAt(${JSON.stringify({ ...pose, speed: 150, throttle: t150 })}); window.__fly.hold(false)`);
+      const fps = [];
+      for (let i = 0; i < 10; i++) { await sleep(1000); fps.push((await stats()).fps); }
+      const q = await ev('JSON.stringify(window.__fly.qualityMode())').then(JSON.parse);
+      await ev('window.__fly.hold(true)');
+      console.log(`${stamp()} MODE ${P} ${mode} flight 150 kt 10 s: fps ${fps.join(' ')} -> median ${median(fps)} · render scale at the end ${q.dpr} · hud "${q.hud}"`);
+    };
+    await ev(`window.__fly.hold(true); window.__fly.lookAt(${JSON.stringify(pose)})`);
+    const mode = (await ev('JSON.stringify(window.__fly.qualityMode())').then(JSON.parse)).mode;
+    await numbers(mode, await full());
+    await flight(mode);
+    if (VERSUS && VERSUS !== mode) {
+      // the other Quality in the same page: its flight first (Balanced adapts the render scale there), then the view
+      await ev(`window.__fly.qualityMode(${JSON.stringify(VERSUS)})`);
+      await flight(VERSUS);
+      await ev(`window.__fly.lookAt(${JSON.stringify(pose)})`);
+      await numbers(VERSUS, await full());
+      await ev(`window.__fly.qualityMode(${JSON.stringify(mode)})`);
+    }
+    for (const et of CANDS) {
+      await ev(`window.__fly.qualityMode('sharpest'); window.__fly.quality({ errorTarget: ${et} }); window.__fly.lookAt(${JSON.stringify(pose)})`);
+      await numbers(`sharpest-et${et}`, await full());
+    }
+    if (CANDS.length) await ev(`window.__fly.qualityMode('${mode}')`);
+  };
   const qualityRun = async (tag, P) => {
     const pose = QUALITY_POSES[P];
     if (!pose) return;
@@ -534,6 +596,7 @@ async function main() {
     console.log(`${stamp()} loading ${url}`);
     const tb = await waitFor("window.__fly && window.__fly.state === 'start' && !document.getElementById('chips').firstElementChild.disabled", 60000, 'the start screen');
     console.log(`${stamp()} start screen after ${tb.toFixed(1)} s`);
+    if (MODE) console.log(`${stamp()} Quality ${await ev(`JSON.stringify(window.__fly.qualityMode(${JSON.stringify(MODE)}))`)}`);
     if (opt('--search', '')) {
       // search results only (Nominatim; nothing flies, no Google request): the notes where Google has no 3D
       for (const q of opt('--search', '').split('|').map((s) => s.trim()).filter(Boolean)) {
@@ -614,6 +677,7 @@ async function main() {
       rec.app = (await stats()).load;
       console.log(`${stamp()} ${name}: LOAD fly ${rec.loadS} s · sharp ${rec.sharpS ?? '> 60'} s · app ${JSON.stringify(rec.app)} · tiles ${JSON.stringify(rec.tileTiming)} · ${brief(await stats())}`);
       if (args.includes('--quality')) await qualityRun(tag, P);
+      if (MODES) await modeRun(tag, P);
       if (args.includes('--approach')) await approach(tag, P);
       if (args.includes('--compare')) await compare(tag, name);
       if (args.includes('--measure') && name === 'Bangalore MG Road') await measure(tag, name);
@@ -626,7 +690,7 @@ async function main() {
       rec.tileHttp = { status: tileStatus, failed: tileFail, bad: tileBad, rendererFailed: (await stats()).tiles?.failedTiles };
       console.log(`${stamp()} ${name}: tile responses ${JSON.stringify(rec.tileHttp)}`);
       tileStatus = {}; tileFail = {}; tileBad = [];
-      if (FLIGHT || NAMES || args.includes('--load-only') || args.includes('--lowpass') || args.includes('--quality') || args.includes('--approach') || args.includes('--compare') || args.includes('--measure') || args.includes('--topdown') || args.includes('--topzoom')) {
+      if (FLIGHT || NAMES || MODES || args.includes('--load-only') || args.includes('--lowpass') || args.includes('--quality') || args.includes('--approach') || args.includes('--compare') || args.includes('--measure') || args.includes('--topdown') || args.includes('--topzoom')) {
         if (args.includes('--load-only')) await shoot(`${tag}-sharp`);
         report.places.push(rec); continue;
       }

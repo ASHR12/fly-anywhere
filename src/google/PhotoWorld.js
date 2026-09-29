@@ -18,6 +18,14 @@ const FULL_LOAD = new URLSearchParams(location.search).has('full-load');
 // Finer costs more than it shows: at 8 CSS px Rio needed 2.4x the tiles, ~2 GB and 54 fps for no visible gain near
 // the jet (Google's finest tiles, ~2 m, are on screen already at 14)
 export const ERROR_TARGET = 20, ERROR_TARGET_LOADING = 28;
+// the pause menu's Quality: 'balanced' is the above; 'sharpest' asks for finer tiles, keeps more of them and loads more
+// at once (Google bills 3D tiles per root session, not per tile: the cost is fps, memory and loading time). 16 px:
+// held over Paris at 2x it stays at 60 fps with 1.4x the tiles, where 12 fell to 38 fps and 10 to 24 for little more
+// on screen; low over Midtown every finer target fills the 3 GB cache (so 16 is as sharp there as 10)
+const PROFILES = {
+  balanced: { errorTarget: ERROR_TARGET, loading: ERROR_TARGET_LOADING, cacheGB: [1.2, 2], cacheTiles: [10000, 16000], downloads: 40, parses: 10 },
+  sharpest: { errorTarget: 16, loading: 24, cacheGB: [2, 3], cacheTiles: [16000, 24000], downloads: 64, parses: 16 },
+};
 // ?shipped: the settings of 8b203bd, for before / after comparisons (lean loading in flight, 14 CSS px at 1.5x, no
 // mipmaps, no anisotropic filtering)
 export const SHIPPED = new URLSearchParams(location.search).has('shipped');
@@ -156,18 +164,12 @@ export class PhotoWorld {
     tiles.errorTarget = this.quality.errorTarget;
     // Google's bounding volumes miss geometry between them: rays test the displayed meshes instead
     tiles.accelerateRaycast = false;
-    // one HTTP/2 connection to this server carries all of these at once (the dev server's HTTP/1.1 queues them)
-    tiles.downloadQueue.maxJobsPerOrigin = 40;
-    tiles.parseQueue.maxJobs = 10;
-    // low over Midtown Manhattan the view needs well over the default cache (a full cache refuses the sharper tiles)
-    tiles.lruCache.minBytesSize = 1.2 * 2 ** 30;
-    tiles.lruCache.maxBytesSize = 2 * 2 ** 30;
-    tiles.lruCache.minSize = 10000;
-    tiles.lruCache.maxSize = 16000;
     tiles.setCamera(camera);
     tiles.addEventListener('load-model', ({ scene: s, tile }) => { this._prepare(s); this._missing(s, tile); });
     this.inflated = { tiles: 0, maxM: 0 };
     this.tiles = tiles;
+    this.loading = false;
+    this.setProfile('balanced');
     this.setSize();
     this.group = tiles.group;
     scene.add(tiles.group);
@@ -305,7 +307,27 @@ export class PhotoWorld {
   setLean(on) { this.tiles.loadAncestors = !on || FULL_LOAD; }
 
   /** The loading view waits for a coarser target than flight uses (a quicker start; the rest streams in). */
-  setLoading(on) { if (!SHIPPED) this.setQuality({ errorTarget: on ? ERROR_TARGET_LOADING : ERROR_TARGET }); }
+  setLoading(on) {
+    this.loading = on;
+    if (!SHIPPED) this.setQuality({ errorTarget: on ? this.profile.loading : this.profile.errorTarget });
+  }
+
+  /** The Quality setting, 'balanced' or 'sharpest' (PROFILES): the detail target, the cache, the jobs at once. */
+  setProfile(name) {
+    const t = this.tiles;
+    this.profileName = PROFILES[name] ? name : 'balanced';
+    const p = (this.profile = PROFILES[this.profileName]);
+    // one HTTP/2 connection to this server carries all of these at once (the dev server's HTTP/1.1 queues them)
+    t.downloadQueue.maxJobsPerOrigin = p.downloads;
+    t.parseQueue.maxJobs = p.parses;
+    // low over Midtown Manhattan the view needs well over the default cache (a full cache refuses the sharper tiles)
+    t.lruCache.minBytesSize = p.cacheGB[0] * 2 ** 30;
+    t.lruCache.maxBytesSize = p.cacheGB[1] * 2 ** 30;
+    t.lruCache.minSize = p.cacheTiles[0];
+    t.lruCache.maxSize = p.cacheTiles[1];
+    if (!SHIPPED) this.setQuality({ errorTarget: this.loading ? p.loading : p.errorTarget });
+    return { name: this.profileName, ...p };
+  }
 
   update() { if (!this.session.failed) this.tiles.update(); }
 

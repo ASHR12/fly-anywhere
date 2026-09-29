@@ -129,6 +129,7 @@ class App {
     // road names on the ground and the location line (OpenStreetMap names; the data follows the photo world's frame)
     this.nameTiles = null;
     this.roadNamesOn = (() => { try { return localStorage.getItem('fly-anywhere.roadnames') !== '0'; } catch { return true; } })();
+    this.qualityMode = (() => { try { return localStorage.getItem('fly-anywhere.quality') === 'sharpest' ? 'sharpest' : 'balanced'; } catch { return 'balanced'; } })();
     this.roadNames = new RoadNames({ hud: $('hud'), where: $('hud-where'), credit: $('osm-credit'), photo: null });
     this.fx = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
     this.fx.visible = false; this.fx.renderOrder = 30;
@@ -202,6 +203,8 @@ class App {
     $('sound-toggle').addEventListener('click', () => this._setSound(!this.soundOn));
     $('roadnames-toggle').addEventListener('click', () => this._setRoadNames(!this.roadNamesOn));
     this._setRoadNames(this.roadNamesOn);
+    $('quality-toggle').addEventListener('click', () => this._setQuality(this.qualityMode === 'sharpest' ? 'balanced' : 'sharpest'));
+    this._setQuality(this.qualityMode);
     $('volume').addEventListener('input', (e) => { this._setVolume(parseFloat(e.target.value)); this.audio.tick(); });
     this._setSound(this.soundOn); this._setVolume(this.volume);
     // Esc and the modifiers (Shift / Ctrl: the throttle) are no user gesture to the browser: the sound waits for another key
@@ -362,6 +365,7 @@ class App {
     if (!this.photo) {
       this.photo = new PhotoWorld({ renderer: this.renderer, camera: this.camera, scene: this.scene, onRootFail: (f) => this._tilesFailed(f) });
       this.photo.setBrightness(this.userExposure || 1);
+      this.photo.setProfile(this.qualityMode);
       this.nameTiles = new NameTiles(this.photo);
       this.roadNames.photo = this.photo;
       this.sat2d = new Satellite2D(this.photo, this.renderer);
@@ -632,6 +636,19 @@ class App {
     $('roadnames-state').textContent = this.roadNamesOn ? 'On' : 'Off';
     this.roadNames.setEnabled(this.roadNamesOn);
   }
+  /**
+   * Quality (Esc / Options menu), remembered: Balanced steps the resolution down to hold 60 fps (_adaptDpr); Sharpest
+   * keeps the full resolution and asks for finer tiles, more of them kept (PhotoWorld's profiles): fps and memory.
+   */
+  _setQuality(mode) {
+    this.qualityMode = mode === 'sharpest' ? 'sharpest' : 'balanced';
+    try { localStorage.setItem('fly-anywhere.quality', this.qualityMode); } catch { /* private mode */ }
+    const sharp = this.qualityMode === 'sharpest';
+    $('quality-toggle').setAttribute('aria-checked', String(sharp));
+    $('quality-state').textContent = sharp ? 'Sharpest' : 'Balanced';
+    if (this.photo) this.photo.setProfile(this.qualityMode);
+    if (sharp) this._setDpr(Math.min(window.devicePixelRatio || 1, this.maxDpr));
+  }
   _setSound(on) {
     this.soundOn = !!on;
     try { localStorage.setItem('fly-anywhere.sound', on ? '1' : '0'); } catch { /* private mode */ }
@@ -810,11 +827,11 @@ class App {
   }
   /**
    * In flight, 2.5 s under 52 fps (after the first 4 s) steps the resolution down a quarter, to 1.25 at the lowest;
-   * 20 s at 58 fps or more steps it back up; each new place starts at full resolution.
+   * 20 s at 58 fps or more steps it back up; each new place starts at full resolution. Not with Quality: Sharpest.
    */
   _adaptDpr(dt) {
     this._flightT = (this._flightT || 0) + dt;
-    if (this.trailer || this.hold || this.paused || this._flightT < 4) { this._slowT = 0; this._fastT = 0; return; }
+    if (this.trailer || this.qualityMode === 'sharpest' || this.hold || this.paused || this._flightT < 4) { this._slowT = 0; this._fastT = 0; return; }
     const dpr = this.renderer.getPixelRatio();
     this._slowT = this.fps > 0 && this.fps < 52 ? this._slowT + dt : 0;
     this._fastT = this.fps >= 58 ? (this._fastT || 0) + dt : 0;
@@ -1132,7 +1149,9 @@ class App {
     if (S.flapsCmd || S.flapsPos > 0.5) flags.push('FLAPS');
     if (S.airbrake > 0.05) flags.push('AIRBRAKE');
     $('hud-flags').textContent = flags.join('   ·   ');
-    $('hud-fps').textContent = `${Math.round(this.fps)} FPS`;
+    // the render scale beside it (2.0x on a 2x screen at full resolution; Balanced steps it down to hold 60 fps)
+    const dpr = this.renderer.getPixelRatio();
+    $('hud-fps').textContent = `${Math.round(this.fps)} FPS · ${Math.abs(dpr * 2 - Math.round(dpr * 2)) < 1e-3 ? dpr.toFixed(1) : dpr.toFixed(2)}x`;
     if (this.flyTime > 14) $('hud-hint').style.opacity = this._hintMute ? '1' : '0.4';
   }
 }
@@ -1226,6 +1245,12 @@ window.__fly = {
     if (dpr !== undefined) app._setDpr(dpr);
     const cur = app.photo ? app.photo.setQuality(rest) : {};
     return { ...cur, dpr: app.renderer.getPixelRatio() };
+  },
+  /** The pause menu's Quality ('balanced' | 'sharpest'), set as the menu does; returns it with what is in use. */
+  qualityMode(mode) {
+    if (mode) app._setQuality(mode);
+    const t = app.photo && app.photo.tiles;
+    return { mode: app.qualityMode, dpr: app.renderer.getPixelRatio(), errorTarget: t ? t.errorTarget : null, cacheGB: t ? +(t.lruCache.maxBytesSize / 2 ** 30).toFixed(1) : null, downloads: t ? t.downloadQueue.maxJobsPerOrigin : null, parses: t ? t.parseQueue.maxJobs : null, hud: document.getElementById('hud-fps').textContent };
   },
   /** Test switch: lean loading (only the finest tiles the view needs) on / off. */
   lean(on) { app.photo.setLean(on); return !app.photo.tiles.loadAncestors; },

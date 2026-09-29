@@ -81,7 +81,9 @@ A short trailer is coming soon.
 
 - **Node.js 22.12 or newer** (`engines` in `package.json`; the current LTS is a good choice).
 - **Chrome or Edge** (recommended). The DualSense extras use WebHID, which only Chromium browsers have. A reasonably
-  modern GPU helps: the view renders at your screen's full resolution and steps down if the frame rate drops.
+  modern GPU helps: the view renders at your screen's full resolution and steps down if the frame rate drops
+  (Quality: Balanced in the pause menu; Sharpest never steps down and loads finer tiles, which costs frame rate,
+  memory and a little loading time but no extra Google charges). The render scale shows beside the FPS number.
 - **OpenSSL** on your `PATH`, used once to make the local certificate (it comes with macOS and most Linux systems).
 - **A Google Cloud account with billing enabled**, for your own Map Tiles API key (see [Costs](#costs)).
 - A gamepad is optional.
