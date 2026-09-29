@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-check
+screenshots/
+tools/.chrome-profile-*
+.DS_Store
+.env
+.env.local
+.env.*.local
+.certs/
+*.pem

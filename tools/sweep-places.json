@@ -1,0 +1,22 @@
+[
+  { "name": "Dubai Marina", "lat": 25.0805, "lon": 55.1403, "probes": [[25.0886, 55.147, "Princess Tower 413 m"], [25.0777, 55.1396, "Cayan Tower 306 m"], [25.0786, 55.134, "JBR 180 m"]] },
+  { "name": "Downtown Dubai", "lat": 25.1972, "lon": 55.2744, "probes": [[25.1972, 55.2744, "Burj Khalifa 828 m"], [25.1934, 55.2797, "Address Downtown 306 m"]] },
+  { "name": "Hong Kong Central", "lat": 22.2819, "lon": 114.1589 },
+  { "name": "Singapore Marina Bay", "lat": 1.2834, "lon": 103.8607 },
+  { "name": "Tokyo Shinjuku", "lat": 35.6938, "lon": 139.7034 },
+  { "name": "Mumbai Bandra-Worli", "lat": 19.0376, "lon": 72.8173 },
+  { "name": "Bangalore MG Road", "lat": 12.9756, "lon": 77.6066 },
+  { "name": "Hampi (small Indian town)", "lat": 15.335, "lon": 76.46 },
+  { "name": "Giza pyramids", "lat": 29.9792, "lon": 31.1342 },
+  { "name": "Cape Town", "lat": -33.9249, "lon": 18.4241 },
+  { "name": "Sydney Opera House", "lat": -33.8568, "lon": 151.2153 },
+  { "name": "Rio de Janeiro", "lat": -22.9519, "lon": -43.2105 },
+  { "name": "Zermatt (Swiss Alps)", "lat": 46.0207, "lon": 7.7491 },
+  { "name": "Grand Canyon", "lat": 36.085, "lon": -112.11 },
+  { "name": "Midtown Manhattan", "lat": 40.7549, "lon": -73.984 },
+  { "name": "Mexico City", "lat": 19.4326, "lon": -99.1332 },
+  { "name": "Reykjavik", "lat": 64.1466, "lon": -21.9426 },
+  { "name": "Timbuktu (desert town)", "lat": 16.7666, "lon": -3.0026 },
+  { "name": "Atlantic off Cascais (open sea)", "lat": 38.62, "lon": -9.5 },
+  { "name": "Paris", "lat": 48.8566, "lon": 2.34 }
+]

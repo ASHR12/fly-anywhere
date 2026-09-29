@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fly Anywhere</title>
+    <meta name="description" content="Name a place on Earth and fly an F-35 over it: photorealistic 3D cities where Google has them, satellite photos everywhere else." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l3 11 10 5-10 1-3 9-3-9-10-1 10-5z' fill='%237de3c8'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <canvas id="view" tabindex="-1"></canvas>
+
+    <section id="start" class="screen">
+      <header class="topbar">
+        <span class="mark mono">FLY ANYWHERE</span>
+        <div class="topbar-right">
+          <button class="padchip mono" id="pad-chip" data-nav data-state="none" title="Controller status">
+            <span class="chip-dot"></span>
+            <span class="chip-text" id="pad-chip-text">No controller</span>
+            <span class="chip-sub" id="pad-chip-sub">press a pad button · click to pair</span>
+          </button>
+          <button class="link mono" data-nav data-open="credits">Credits</button>
+        </div>
+      </header>
+      <div class="start-main card">
+        <p class="eyebrow mono">F-35A · photorealistic 3D</p>
+        <h1>Fly Anywhere</h1>
+        <p class="lede">Name a place on Earth and fly over it: real 3D cities in 55 countries, satellite photos everywhere else.</p>
+        <form id="search" autocomplete="off">
+          <div class="field" id="search-field" data-nav data-nav-primary>
+            <input id="q" type="text" placeholder="Where do you want to fly?" spellcheck="false" aria-label="Where do you want to fly?" />
+            <span class="enter mono" id="enter-hint">Enter</span>
+          </div>
+        </form>
+        <div id="status" class="status mono"></div>
+        <ul id="results"></ul>
+        <div class="row-label mono">Examples</div>
+        <div id="chips"></div>
+        <div id="recent-wrap" class="hidden">
+          <div class="row-label mono">Recent</div>
+          <div id="recent"></div>
+        </div>
+      </div>
+      <footer class="start-foot mono">
+        <span id="boot">Preparing the jet…</span>
+        <span id="sound-hint" class="sound-hint">♪ Sound starts with your first key or button</span>
+        <span>Place search: Nominatim / Photon · © OpenStreetMap contributors</span>
+      </footer>
+    </section>
+
+    <section id="osk" class="screen dim-bg hidden">
+      <div class="panel osk card">
+        <p class="eyebrow mono">Where do you want to fly?</p>
+        <div class="osk-field" id="osk-field"><span id="osk-text"></span><i class="caret"></i></div>
+        <div class="osk-keys" id="osk-keys"></div>
+      </div>
+    </section>
+
+    <section id="loading" class="screen hidden">
+      <div class="load-box card">
+        <p class="eyebrow mono">Loading the world</p>
+        <h2 id="load-name">—</h2>
+        <p id="load-coords" class="mono dim"></p>
+        <p id="load-note" class="flat-note hidden"></p>
+        <div class="bar"><div id="load-bar"></div></div>
+        <p id="load-text" class="mono dim">Opening the 3D map…</p>
+        <button class="btn small" id="load-cancel" data-nav data-nav-back="cancel">Cancel</button>
+      </div>
+    </section>
+
+    <section id="hud" class="hidden">
+      <div class="hud-place">
+        <div id="hud-name"></div>
+        <div id="hud-where"></div>
+        <div id="hud-coords" class="mono"></div>
+      </div>
+      <div class="hud-fps mono" id="hud-fps"></div>
+      <div id="hud-core">
+        <div class="hud-main mono">
+          <div class="cell"><span class="lbl">SPD</span><span id="hud-spd" class="val">0</span><span class="unit">KT</span></div>
+          <div class="cell"><span class="lbl">ALT</span><span id="hud-alt" class="val">0</span><span class="unit">FT</span></div>
+          <div class="cell"><span class="lbl">HDG</span><span id="hud-hdg" class="val">000</span><span class="unit" id="hud-card">N</span></div>
+          <div class="cell thr"><span class="lbl">THR</span><div class="thr-bar"><div id="hud-thr"></div><i class="ab"></i></div><span id="hud-thr-v" class="unit">60</span></div>
+        </div>
+        <div class="hud-agl mono" id="hud-agl"></div>
+        <div class="hud-flags mono" id="hud-flags"></div>
+      </div>
+      <div class="hud-toast mono" id="hud-toast"></div>
+      <div class="hud-banner" id="hud-banner" role="status"></div>
+      <div class="hud-hint mono" id="hud-hint"></div>
+    </section>
+
+    <section id="menu" class="screen dim-bg hidden">
+      <div class="panel menu-panel card">
+        <p class="eyebrow mono">Paused</p>
+        <button class="btn" data-nav data-nav-primary data-act="resume">Resume</button>
+        <button class="btn" data-nav data-act="elsewhere">Fly somewhere else</button>
+        <button class="btn switch" id="sound-toggle" data-nav data-type="toggle" role="switch" aria-checked="true">Sound <span class="switch-state mono" id="sound-state">On</span></button>
+        <div class="btn range-row" id="volume-row" data-nav data-type="range"><span>Volume</span><input type="range" id="volume" min="0" max="1" step="0.05" value="0.8" aria-label="Volume" /><span class="range-v mono" id="volume-v">80</span></div>
+        <button class="btn switch" id="roadnames-toggle" data-nav data-type="toggle" role="switch" aria-checked="true">Road names <span class="switch-state mono" id="roadnames-state">On</span></button>
+        <button class="btn" data-nav data-open="controls">Controls</button>
+        <button class="btn" data-nav data-open="credits">Credits</button>
+        <button class="btn sub" data-nav data-act="pad" id="menu-pad">Controller · <span id="menu-pad-note">not connected</span></button>
+      </div>
+    </section>
+
+    <section id="controls" class="screen dim-bg hidden">
+      <div class="panel wide card">
+        <p class="eyebrow mono">Controls</p>
+        <table class="keys">
+          <thead><tr><th>Action</th><th>Keyboard / mouse</th><th>Controller</th></tr></thead>
+          <tbody>
+            <tr><td>Pitch · roll</td><td class="mono">W S / ↑ ↓ · A D / ← →</td><td><span class="ps" data-ps="L">L</span> stick (pull back = nose up)</td></tr>
+            <tr><td>Bank · roll</td><td class="dim">Roll input banks the jet up to 80° and it turns; the wings level when released; no continuous roll</td><td></td></tr>
+            <tr><td>Rudder</td><td class="mono">Q / E</td><td><span class="ps" data-ps="L1">L1</span> <span class="ps" data-ps="R1">R1</span></td></tr>
+            <tr><td>Throttle</td><td class="mono">Shift / Ctrl · T holds</td><td><span class="ps" data-ps="L2">L2</span> lever · <span class="ps" data-ps="D-pad">D-pad</span> ↑ holds it · afterburner past the 85 % step</td></tr>
+            <tr><td>Airbrake</td><td class="mono">Z (hold)</td><td><span class="ps" data-ps="R2">R2</span></td></tr>
+            <tr><td>Look around</td><td class="mono">Mouse drag</td><td><span class="ps" data-ps="R">R</span> stick (springs back) · <span class="ps" data-ps="D-pad">D-pad</span> ↓ recentres</td></tr>
+            <tr><td>Camera view<br /><span class="dim">chase · close chase · cockpit · top-down</span></td><td class="mono">V<br />wheel · [ ] zoom (top-down)</td><td><span class="ps" data-ps="△">△</span> tap · hold for HUD on / off<br /><span class="ps" data-ps="R">R</span> stick ↑ ↓ zooms the top-down view</td></tr>
+            <tr><td>Gear · flaps</td><td class="mono">G · L</td><td><span class="ps" data-ps="✕">✕</span> · <span class="ps" data-ps="□">□</span></td></tr>
+            <tr><td>Brightness</td><td class="mono">− / =</td><td><span class="ps" data-ps="D-pad">D-pad</span> ← →</td></tr>
+            <tr><td>Menu</td><td class="mono">Esc</td><td><span class="ps" data-ps="Options">Options</span></td></tr>
+            <tr><td>Menus</td><td class="mono">↑ ↓ ← → · Tab · Enter · Esc</td><td><span class="ps" data-ps="D-pad">D-pad</span> / <span class="ps" data-ps="L">L</span> stick · <span class="ps" data-ps="✕">✕</span> select · <span class="ps" data-ps="○">○</span> back</td></tr>
+          </tbody>
+        </table>
+        <button class="btn small" data-nav data-nav-back data-close>Back</button>
+      </div>
+    </section>
+
+    <section id="credits" class="screen dim-bg hidden">
+      <div class="panel wide scroll card">
+        <p class="eyebrow mono">Credits &amp; data sources</p>
+        <dl class="credits">
+          <dt>3D world</dt>
+          <dd><a href="https://developers.google.com/maps/documentation/tile/3d-tiles" target="_blank" rel="noopener">Google Maps Platform Photorealistic 3D Tiles</a> (Map Tiles API): terrain, buildings and landmarks. Imagery and 3D data © Google and its data providers, credited on screen while the tiles are shown.</dd>
+          <dt>Road names</dt>
+          <dd>Road and area names along the roads and in the location line: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">Open Database License (ODbL)</a>; <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> schema (<a href="https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md" target="_blank" rel="noopener">BSD-3 code, CC-BY 4.0 design</a>); vector tiles by <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>. Only the names are shown, over Google's imagery; credited on screen while they are.</dd>
+          <dt>Place search</dt>
+          <dd><a href="https://nominatim.openstreetmap.org" target="_blank" rel="noopener">Nominatim</a> (OSM Foundation, used per its <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener">usage policy</a>: on submit only, at most one request a second, cached) with <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon by Komoot</a> as the fallback. Place data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">Open Database License (ODbL)</a>.</dd>
+          <dt>Aircraft &amp; controls</dt>
+          <dd>F-35 model from <em>Lightning Sortie</em>, procedurally built in code; its controller layer (keyboard, Gamepad API, DualSense over WebHID, menu navigation) is ported from the same game.</dd>
+          <dt>Software</dt>
+          <dd><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT), <a href="https://github.com/NASA-AMMOS/3DTilesRendererJS" target="_blank" rel="noopener">3d-tiles-renderer</a> (Apache-2.0), <a href="https://google.github.io/draco/" target="_blank" rel="noopener">Draco</a> (Apache-2.0), <a href="https://www.npmjs.com/package/ps5-controller-webhid" target="_blank" rel="noopener">ps5-controller-webhid</a> (MIT) with <a href="https://github.com/nsfm/dualsense-ts" target="_blank" rel="noopener">dualsense-ts</a> (LGPL-3.0), <a href="https://github.com/mapbox/vector-tile-js" target="_blank" rel="noopener">@mapbox/vector-tile</a> and <a href="https://github.com/mapbox/pbf" target="_blank" rel="noopener">pbf</a> (BSD-3-Clause), <a href="https://vite.dev" target="_blank" rel="noopener">Vite</a> (MIT).</dd>
+          <dt>Source</dt>
+          <dd>Fly Anywhere is open source under the MIT License: <a href="https://github.com/ASHR12/fly-anywhere" target="_blank" rel="noopener">github.com/ASHR12/fly-anywhere</a>. Third-party licences and notices: <a href="https://github.com/ASHR12/fly-anywhere/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">THIRD_PARTY_NOTICES.md</a>.</dd>
+        </dl>
+        <button class="btn small" data-nav data-nav-back data-close>Back</button>
+      </div>
+    </section>
+
+    <section id="break" class="screen hidden">
+      <div class="break-box">
+        <h2>Fly Anywhere is taking a break.</h2>
+        <p>Please come back later.</p>
+      </div>
+    </section>
+
+    <div id="attrib" class="hidden"><img src="/google-maps-logo.svg" alt="Google Maps" width="76" height="16" /><span id="attrib-text"></span></div>
+    <div id="osm-credit" class="hidden">© OpenStreetMap contributors</div>
+    <div id="flash"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

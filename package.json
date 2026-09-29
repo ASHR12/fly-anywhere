@@ -1,0 +1,49 @@
+{
+  "name": "fly-anywhere",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Browser flight game: type a place on Earth and fly a procedural F-35 over it in Google Photorealistic 3D Tiles, with satellite photos elsewhere and OpenStreetMap road names (three.js + Vite)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ASHR12/fly-anywhere.git"
+  },
+  "homepage": "https://github.com/ASHR12/fly-anywhere#readme",
+  "bugs": {
+    "url": "https://github.com/ASHR12/fly-anywhere/issues"
+  },
+  "keywords": [
+    "flight",
+    "game",
+    "three.js",
+    "3d-tiles",
+    "google-maps-platform",
+    "photorealistic-3d-tiles",
+    "openstreetmap",
+    "webgl",
+    "gamepad",
+    "dualsense"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5189 --strictPort --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --port 5187 --strictPort --host 127.0.0.1",
+    "shoot": "node tools/shoot.mjs",
+    "check": "vite build --outDir dist-check --emptyOutDir",
+    "serve": "node server/serve.mjs --port 5188"
+  },
+  "dependencies": {
+    "@mapbox/vector-tile": "^2.0.4",
+    "3d-tiles-renderer": "^0.5.3",
+    "pbf": "^4.0.1",
+    "ps5-controller-webhid": "^0.1.1",
+    "three": "0.185.1"
+  },
+  "devDependencies": {
+    "vite": "^8.2.2"
+  }
+}
