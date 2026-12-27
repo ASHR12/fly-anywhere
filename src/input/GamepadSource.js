@@ -18,7 +18,12 @@ export class GamepadSource {
     this.index = -1;
     this._lastRumble = 0;
     window.addEventListener('gamepadconnected', (e) => { if (this.index < 0) this.index = e.gamepad.index; });
-    window.addEventListener('gamepaddisconnected', (e) => { if (this.index === e.gamepad.index) this.index = -1; });
+    window.addEventListener('gamepaddisconnected', (e) => {
+      if (this.index !== e.gamepad.index) return;
+      this.index = -1;
+      this.prev.fill(false); // a replacement pad can reuse the same slot
+      this._triAt = 0; this._triLong = false;
+    });
   }
   get pad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
